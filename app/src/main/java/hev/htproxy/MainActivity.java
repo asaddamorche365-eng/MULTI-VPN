@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
         status.setTextSize(18);
         root.addView(status);
         root.addView(button("+ New profile", v -> edit(-1)));
+        root.addView(button("Free proxy khujo (auto)", v -> findFree((Button) v)));
         root.addView(button("Stop VPN", v -> {
             startService(new Intent(this, TProxyService.class).setAction("stop"));
             later();
@@ -118,9 +119,38 @@ public class MainActivity extends Activity {
                     if (on) chosen.add(pkgs.get(i)); else chosen.remove(pkgs.get(i));
                 })
                 .setPositiveButton("OK", (d, w) -> {
-                    try { p.put("apps", new JSONArray(chosen)); save(); }
+                    try { p.put("apps", new JSONArray(chosen));
+                        prefs().edit().putString("lastApps", new JSONArray(chosen).toString()).apply();
+                        save(); }
                     catch (JSONException e) { toast(e.getMessage()); }
                 }).show();
+    }
+
+    private void findFree(Button b) {
+        b.setEnabled(false);
+        b.setText("Khujchi... (2-3 min porjonto)");
+        new Thread(() -> {
+            List<String[]> good = new ArrayList<>();
+            try { good = FreeProxies.find(); } catch (Exception ignored) { }
+            final List<String[]> result = good;
+            runOnUiThread(() -> {
+                b.setEnabled(true);
+                b.setText("Free proxy khujo (auto)");
+                if (result.isEmpty()) { toast("Kono working proxy pawa jay nai, abar try koro"); return; }
+                try {
+                    // Replace the previous free batch, keep the user's own profiles.
+                    for (int i = profiles.length() - 1; i >= 0; i--)
+                        if (profiles.optJSONObject(i).optBoolean("free")) profiles.remove(i);
+                    String apps = prefs().getString("lastApps", "[]");
+                    for (String[] r : result)
+                        profiles.put(new JSONObject().put("name", "Free - IP " + r[2])
+                                .put("host", r[0]).put("port", Integer.parseInt(r[1]))
+                                .put("free", true).put("apps", new JSONArray(apps)));
+                    save();
+                    toast(result.size() + " ta proxy add holo");
+                } catch (JSONException e) { toast(e.getMessage()); }
+            });
+        }).start();
     }
 
     private void connect(JSONObject p) {
